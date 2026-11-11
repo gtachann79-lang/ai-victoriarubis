@@ -1,0 +1,9 @@
+[Unit]
+Description=Every day 09:00 Perm time: morning task for the marketer
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Asia/Yekaterinburg
+Persistent=false
+
+[Install]
+WantedBy=timers.target
