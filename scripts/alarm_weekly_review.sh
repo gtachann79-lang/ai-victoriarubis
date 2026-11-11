@@ -3,7 +3,7 @@
 set -u
 ROOM=agent-marketing
 LOG=/root/ai-victoriarubis/logs/alarm_weekly_review.log
-TASK="Задача от Татьяны (будильник, пятница 18:00): пришли разбор недели по всем площадкам по правилам /root/ai-marketing/core/weekly_review.md — что вышло, просмотры, подписчики, переходы в бот, что зашло и что нет и почему, в конце 3–5 предложений на следующую неделю. После её «да» внеси их в план."
+TASK="Задача от Татьяны (будильник, пятница 18:00): Пришли разбор недели и предложения на следующую неделю. Правила — /root/ai-marketing/core/weekly_review.md"
 if ! tmux has-session -t "$ROOM" 2>/dev/null; then
   echo "$(date '+%F %T') room $ROOM not found, NOT sent" >>"$LOG"; exit 1
 fi
