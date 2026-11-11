@@ -1,0 +1,6 @@
+[Unit]
+Description=Weekly content review task for the marketer
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /root/ai-victoriarubis/scripts/alarm_weekly_review.sh
