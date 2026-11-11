@@ -24,6 +24,9 @@ declare -A AGENTS=(
   [agent-marketing]="/root/ai-marketing"
   [agent-assistant]="/root/ai-assistant"
   [agent-sales]="/root/ai-sales"
+  [agent-Eduard]="/root/ai-eduard"
+  [agent-strategist]="/root/ai-strategist"
+  [agent-nastya]="/root/ai-nastya"
 )
 
 declare -A HERMES=(
@@ -41,6 +44,13 @@ declare -A HERMES_RESTARTED=()
 DOWN_AFTER="${WATCHDOG_HERMES_DOWN_AFTER:-3}"
 DISK_WARN_PCT="${WATCHDOG_DISK_WARN_PCT:-20}"
 DISK_NOTIFIED=""
+MEMINFO="${MEMINFO:-/proc/meminfo}"
+MEM_WARN_PCT="${WATCHDOG_MEM_WARN_PCT:-10}"
+# Ticks of INTERVAL seconds: 24 x 5s = 2 minutes of low memory before warning,
+# so short spikes (one render, one browser page) do not spam the owner.
+MEM_WARN_TICKS="${WATCHDOG_MEM_WARN_TICKS:-24}"
+MEM_LOW_TICKS=0
+MEM_NOTIFIED=""
 
 log() { echo "$(date '+%F %T') $*" >>"$LOG" 2>/dev/null || true; }
 
@@ -165,6 +175,22 @@ check_disk() {
   fi
 }
 
+check_memory() {
+  local total avail free_pct msg
+  read -r total avail < <(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t, a}' "$MEMINFO")
+  [ -n "${total:-}" ] && [ "$total" -gt 0 ] || return 0
+  free_pct=$(( avail * 100 / total ))
+  if [ "$free_pct" -gt "$MEM_WARN_PCT" ]; then
+    MEM_LOW_TICKS=0; MEM_NOTIFIED=""; return 0
+  fi
+  MEM_LOW_TICKS=$(( MEM_LOW_TICKS + 1 ))
+  [ "$MEM_LOW_TICKS" -ge "$MEM_WARN_TICKS" ] || return 0
+  [ -n "$MEM_NOTIFIED" ] && return 0
+  msg="Внимание: на сервере кончается оперативная память — свободно ${free_pct}% ($(( avail / 1024 )) МБ из $(( total / 1024 )) МБ). Агенты могут перезапуститься и забыть текущие задачи. Пора увеличить память сервера."
+  notify_owner "/root/ai-victoriarubis" "$msg" && MEM_NOTIFIED=1
+  log "memory low: ${free_pct}% free (${avail}kB of ${total}kB) — notified owner"
+}
+
 check_limit() {
   local name="$1" dir="$2" pane reset_time msg menu=""
   tmux has-session -t "$name" 2>/dev/null || return 0
@@ -198,6 +224,10 @@ check_limit() {
 
 main() {
   log "watchdog started (pid $$)"
+  # Watchdog (re)start = every agent session is (re)created: after a reboot or
+  # a crash of the service. Anything sent in the last minutes may be lost.
+  notify_owner "/root/ai-victoriarubis" "Команда агентов только что перезапустилась ($(date '+%H:%M') по серверу). Если ты писала кому-то в последние минуты и ответа нет — отправь сообщение ещё раз." \
+    || log "startup notice failed"
   while true; do
     for name in "${!AGENTS[@]}"; do
       ensure "$name" "${AGENTS[$name]}"
@@ -209,6 +239,7 @@ main() {
       check_hermes "$unit" "${HERMES[$unit]}" "${HERMES_WHO[$unit]}"
     done
     check_disk
+    check_memory
     sleep "$INTERVAL"
   done
 }
