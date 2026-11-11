@@ -1,0 +1,6 @@
+[Unit]
+Description=Funnel report request (21:00 Perm)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /root/ai-victoriarubis/scripts/alarm_funnel.sh
