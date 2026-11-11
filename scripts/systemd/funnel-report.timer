@@ -1,0 +1,9 @@
+[Unit]
+Description=Every day 21:00 Perm time: funnel report for Tatyana
+
+[Timer]
+OnCalendar=*-*-* 21:00:00 Asia/Yekaterinburg
+Persistent=false
+
+[Install]
+WantedBy=timers.target
