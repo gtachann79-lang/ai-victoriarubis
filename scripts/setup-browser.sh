@@ -9,8 +9,10 @@
 #   4. share-browser.sh — разовый показ браузера владельцу, чтобы он
 #      САМ вошёл в личный кабинет; пароль агент при этом не видит.
 #
-# Запускать от root на сервере, из папки агента:
+# Запускать от root на сервере, из любой папки:
 #   bash scripts/setup-browser.sh
+# Браузер один на сервер, а подключается ко ВСЕМ агентам в /root/*/
+# (техспец, маркетолог, ассистент): каждый видит те же сохранённые входы.
 #
 # Повторный запуск безопасен: уже сделанное пропускается.
 # ─────────────────────────────────────────────────────────────────────
@@ -24,12 +26,40 @@ PORT=${AGENT_BROWSER_PORT:-9222}
 UNIT=${AGENT_BROWSER_UNIT:-agent-browser}
 VNCPORT=${AGENT_BROWSER_VNCPORT:-5900}
 WEBPORT=${AGENT_BROWSER_WEBPORT:-6080}
-MCP=${AGENT_BROWSER_MCP:-$PWD/dashi-plugin-claude-code/plugin/.mcp.json}
+# Где искать агентов: /root/<папка>/dashi-plugin-claude-code/plugin/.mcp.json
+AGENTS_ROOT=${AGENT_BROWSER_AGENTS_ROOT:-/root}
+# Второй браузер «только для ВКонтакте» через российский сервер (урок «6 соцсетей»,
+# 12.11.2026): весь его интернет идёт через прокси, у агентов он под своим именем,
+# основной браузер «playwright» не трогается.
+PROXY=${AGENT_BROWSER_PROXY:-}
+MCPNAME=${AGENT_BROWSER_MCP_NAME:-playwright}
+AFTER_UNIT=${AGENT_BROWSER_AFTER_UNIT:-}
+PROXY_FLAGS=""
+[ -n "$PROXY" ] && PROXY_FLAGS="--proxy-server=$PROXY --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\""
 
 say() { echo "→ $*"; }
 die() { echo "ОШИБКА: $*" >&2; exit 1; }
 
 [ "$(id -u)" = "0" ] || die "запусти от root (это сервер, ты уже root)"
+
+# Claude Code ставится без node, а браузеру и его подключению к агентам нужен npx.
+# Ставим node сами, чтобы ученик не застревал на «нет npx».
+NODE_SETUP_URL=${AGENT_BROWSER_NODE_SETUP_URL:-https://deb.nodesource.com/setup_22.x}
+ensure_node() {
+  command -v npx >/dev/null 2>&1 && return 0
+  say "ставлю node (нужен, чтобы скачать браузер и подключить его к агентам)"
+  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+  curl -fsSL "$NODE_SETUP_URL" | bash - >/dev/null 2>&1 ||
+    die "не скачалась установка node — покажи владельцу вывод: curl -fsSL $NODE_SETUP_URL | bash -"
+  apt-get install -y -qq nodejs >/dev/null 2>&1 ||
+    die "не поставился node — покажи владельцу вывод apt-get install -y nodejs"
+  hash -r
+  command -v npx >/dev/null 2>&1 || die "node поставился, но npx не найден — напиши владельцу"
+}
+if [ "${AGENT_BROWSER_NODE_ONLY:-}" = 1 ]; then ensure_node; say "node готов"; exit 0; fi
+
+# Только подключить уже стоящий браузер к агентам (для проверки скрипта).
+if [ "${AGENT_BROWSER_CONNECT_ONLY:-}" != 1 ]; then
 
 # ── 1. Программы ─────────────────────────────────────────────────────
 say "ставлю программы (xvfb, x11vnc, novnc, websockify)"
@@ -53,10 +83,10 @@ if ! command -v cloudflared >/dev/null 2>&1; then
 fi
 
 # ── 2. Сам браузер ───────────────────────────────────────────────────
+ensure_node
 find_chrome() { ls /root/.cache/ms-playwright/chromium-*/chrome-linux64/chrome 2>/dev/null | head -1; }
 CHROME=$(find_chrome)
 if [ -z "$CHROME" ]; then
-  command -v npx >/dev/null 2>&1 || die "нет npx (node) — сначала поставь node, потом запусти меня снова"
   say "скачиваю Chromium (это пара минут)"
   npx -y playwright install --with-deps chromium >/dev/null 2>&1
   CHROME=$(find_chrome)
@@ -83,6 +113,7 @@ exec "\$CHROME" \\
   --user-data-dir="\$PROFILE" \\
   --remote-debugging-port=$PORT \\
   --remote-debugging-address=127.0.0.1 \\
+  $PROXY_FLAGS \\
   --no-sandbox --no-first-run --no-default-browser-check \\
   --disable-gpu --disable-dev-shm-usage \\
   --window-position=0,0 --window-size=1360,900 \\
@@ -133,7 +164,8 @@ chmod +x "$DIR"/*.sh
 cat >"/etc/systemd/system/$UNIT.service" <<EOF
 [Unit]
 Description=Постоянный браузер агента (профиль с входами, CDP на 127.0.0.1:$PORT)
-After=network.target
+After=network.target $AFTER_UNIT
+Wants=$AFTER_UNIT
 
 [Service]
 Type=simple
@@ -157,48 +189,59 @@ done
 curl -s --max-time 2 "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1 ||
   die "браузер не отвечает на 127.0.0.1:$PORT — покажи владельцу systemctl status $UNIT"
 
-# ── 5. Подключаем браузер агенту ─────────────────────────────────────
-if [ -f "$MCP" ]; then
-  python3 - "$MCP" "$PORT" <<'PY' || die "не получилось прописать браузер в $MCP"
-import json, sys
-path, port = sys.argv[1], sys.argv[2]
+fi # AGENT_BROWSER_CONNECT_ONLY
+
+# ── 5. Подключаем браузер всем агентам ───────────────────────────────
+# 17.10.2026: раньше браузер прописывался только ассистенту, и маркетолог
+# честно отвечал «не могу зайти в соцсети». Теперь — каждому агенту.
+UNITS=()
+FOUND=0
+for MCP in "$AGENTS_ROOT"/*/dashi-plugin-claude-code/plugin/.mcp.json; do
+  [ -f "$MCP" ] || continue
+  FOUND=1
+  PLUGIN=$(dirname "$MCP")
+  AGENTDIR=$(dirname "$(dirname "$PLUGIN")")
+  python3 - "$MCP" "$PORT" "$PLUGIN/.claude/settings.local.json" "$MCPNAME" <<'PY' || die "не получилось прописать браузер в $MCP"
+import json, os, sys
+path, port, settings, name = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 cfg = json.load(open(path))
-cfg.setdefault("mcpServers", {})["playwright"] = {
+cfg.setdefault("mcpServers", {})[name] = {
     "command": "npx",
     "args": ["-y", "@playwright/mcp@latest", "--cdp-endpoint", f"http://127.0.0.1:{port}"],
 }
 json.dump(cfg, open(path, "w"), indent=2, ensure_ascii=False)
+# A "playwright" entry in disabledMcpjsonServers hides the browser from the
+# agent while everything else looks healthy — drop it.
+if os.path.exists(settings):
+    st = json.load(open(settings))
+    off = st.get("disabledMcpjsonServers")
+    if isinstance(off, list) and name in off:
+        st["disabledMcpjsonServers"] = [x for x in off if x != name]
+        json.dump(st, open(settings, "w"), indent=2, ensure_ascii=False)
 PY
-  say "браузер прописан агенту: $MCP"
-  MCPDONE=1
-else
-  MCPDONE=0
-fi
+  say "браузер прописан агенту: $AGENTDIR"
+  # Автозапуск этого агента: юнит с WorkingDirectory=<его папка>. Не «любое
+  # упоминание папки» — его есть и у agent-watchdog.service, а тот по
+  # алфавиту идёт раньше agent.service.
+  UNITFILE=$(grep -lsx -- "WorkingDirectory=$AGENTDIR/\?" /etc/systemd/system/*.service 2>/dev/null |
+    grep -v "/$UNIT.service" | head -1)
+  [ -n "$UNITFILE" ] && UNITS+=("$(basename "$UNITFILE" .service)")
+done
+
+[ "$FOUND" = 1 ] || die "не нашёл ни одного агента в $AGENTS_ROOT/*/dashi-plugin-claude-code — покажи владельцу ls $AGENTS_ROOT"
 
 echo
 echo "ГОТОВО. Браузер работает и поднимается сам после перезагрузки."
 echo
-if [ "$MCPDONE" = "1" ]; then
-  # Имя автозапуска у ученика может отличаться от agent-assistant, поэтому
-  # ищем юнит, который запускает именно эту папку, и печатаем его имя.
-  AGENTDIR=$(dirname "$(dirname "$(dirname "$MCP")")")
-  UNITFILE=$(grep -ls -- "$AGENTDIR" /etc/systemd/system/*.service 2>/dev/null |
-    grep -v "/$UNIT.service" | head -1)
-  if [ -n "$UNITFILE" ]; then
-    AGENTUNIT=$(basename "$UNITFILE" .service)
-    echo "Осталось перезапустить агента, чтобы он увидел браузер:"
-    echo "  systemctl restart $AGENTUNIT"
-  else
-    echo "Осталось перезапустить агента, чтобы он увидел браузер."
-    echo "Имя его автозапуска я не нашёл — посмотри своё командой:"
-    echo "  systemctl list-unit-files 'agent-*'"
-    echo "и перезапусти: systemctl restart ИМЯ-ИЗ-СПИСКА"
-  fi
-else
-  echo "Файл настроек агента не найден по пути:"
-  echo "  $MCP"
-  echo "Запусти меня ещё раз из папки агента (там, где лежит его CLAUDE.md)."
-fi
-echo
 echo "Разовый вход владельца на сайт:  $DIR/share-browser.sh"
 echo "Выключить показ:                 $DIR/stop-share.sh"
+echo
+if [ "${#UNITS[@]}" -gt 0 ]; then
+  echo "Перезапускаю агентов, чтобы они увидели браузер: ${UNITS[*]}"
+  echo "Через полминуты они снова на связи."
+  # --no-block и в самом конце: если команду запустил сам агент, его
+  # перезапуск не оборвёт скрипт на середине.
+  systemctl restart --no-block "${UNITS[@]}"
+else
+  echo "Автозапуск агентов не нашёл — перезапусти их сам (список: systemctl list-unit-files 'agent*')."
+fi
