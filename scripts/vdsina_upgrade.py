@@ -19,6 +19,7 @@ TARGET_RAM = '8 Gb'
 FLAG = '/root/ai-victoriarubis/state/vdsina_upgrade_pending'
 LOG = '/root/ai-victoriarubis/logs/vdsina_upgrade.log'
 CONFIRM_WORDS = ('confirm', 'yes', 'continue', 'upgrade', 'ok', 'подтверд', 'да', 'продолж', 'повыс')
+MODAL_SEL = '[role=dialog], .modal-container, .modal'
 CANCEL_WORDS = ('cancel', 'close', 'no', 'отмен', 'закры', 'нет', '×')
 
 
@@ -62,7 +63,14 @@ async def run(dry_run):
         await call('Page.navigate', {'url': SERVER_URL})
         await asyncio.sleep(8)
         if 'login' in (await js('location.href') or ''):
-            return False, 'кабинет хостинга разлогинен'
+            # Session expires after reboots: log in with the stored credentials.
+            sys.path.insert(0, '/root/ai-victoriarubis/scripts')
+            from check_balances import check_vdsina
+            await check_vdsina()
+            await call('Page.navigate', {'url': SERVER_URL})
+            await asyncio.sleep(8)
+            if 'login' in (await js('location.href') or ''):
+                return False, 'кабинет хостинга разлогинен, войти не удалось'
 
         opened = await js('''(async()=>{const t=[...document.querySelectorAll("a")].find(a=>a.innerText.trim()==="Tariff"||a.innerText.trim()==="Тариф");
             if(!t) return false; t.click(); await new Promise(r=>setTimeout(r,3000)); return true})()''')
@@ -79,23 +87,27 @@ async def run(dry_run):
             return True, 'тариф 8 ГБ уже стоит'
         if picked != 'ready':
             return False, f'не смог выбрать тариф 8 ГБ ({picked})'
-        if dry_run:
-            return True, 'dry-run: тариф выбран, кнопка активна, не нажимал'
-
         await js('''[...document.querySelectorAll(".btn-submit")].find(e=>/upgrade|повыс/i.test(e.innerText)).click()''')
         await asyncio.sleep(4)
-        modal = await js('''(()=>{const m=[...document.querySelectorAll(".modal")].find(e=>e.offsetParent!==null||getComputedStyle(e).display!=="none");
-            return m?m.innerText.trim():null})()''')
+        # The confirm dialog is a Vue modal: div[role=dialog].modal-container,
+        # its "Continue" is a <span role="button" class="btn btn-submit">.
+        modal = await js(f'''(()=>{{const m=[...document.querySelectorAll({json.dumps(MODAL_SEL)})].find(e=>e.offsetParent!==null);
+            return m?m.innerText.trim():null}})()''')
         log(f'modal: {modal!r}')
-        if modal:
-            clicked = await js(f'''(()=>{{const m=[...document.querySelectorAll(".modal")].find(e=>e.offsetParent!==null||getComputedStyle(e).display!=="none");
-                const ok={json.dumps(CONFIRM_WORDS)}, no={json.dumps(CANCEL_WORDS)};
-                const b=[...m.querySelectorAll("button,.btn,a")].find(e=>{{const t=e.innerText.trim().toLowerCase();
-                    return t && ok.some(w=>t.includes(w)) && !no.some(w=>t===w||t.startsWith(w))}});
-                if(!b) return null; b.click(); return b.innerText.trim()}})()''')
-            log(f'modal confirm clicked: {clicked!r}')
-            if not clicked:
-                return False, f'появилось окно подтверждения, но не нашёл кнопку: {modal[:200]}'
+        if not modal:
+            return False, 'после нажатия «Сменить тариф» не появилось окно подтверждения'
+        action = 'null' if dry_run else 'b.click()'
+        clicked = await js(f'''(()=>{{const m=[...document.querySelectorAll({json.dumps(MODAL_SEL)})].find(e=>e.offsetParent!==null);
+            const ok={json.dumps(CONFIRM_WORDS)}, no={json.dumps(CANCEL_WORDS)};
+            const b=[...m.querySelectorAll("button,.btn,a,[role=button]")].find(e=>{{const t=e.innerText.trim().toLowerCase();
+                return t && ok.some(w=>t.includes(w)) && !no.some(w=>t===w||t.startsWith(w))}});
+            if(!b) return null; {action}; return b.innerText.trim()}})()''')
+        log(f'modal confirm {"found" if dry_run else "clicked"}: {clicked!r}')
+        if not clicked:
+            return False, f'появилось окно подтверждения, но не нашёл кнопку: {modal[:200]}'
+        if dry_run:
+            await js('''(()=>{const c=document.querySelector(".modal-container .close"); if(c) c.click()})()''')
+            return True, f'dry-run: окно подтверждения найдено, кнопка «{clicked}» на месте, не нажимал'
         await asyncio.sleep(10)
         page = await js('document.body.innerText') or ''
         alerts = await js('''[...document.querySelectorAll(".alert,.notification,.toast,.vue-notification")].map(e=>e.innerText.trim()).filter(Boolean).join(" | ")''')
@@ -115,9 +127,9 @@ def main():
         return 0 if ok else 1
     if ok:
         open(FLAG, 'w').write(time.strftime('%F %T'))
-        tg('Олег: ночная смена тарифа на 8 ГБ — запрос отправлен. Сейчас сервер перезагрузится, команда поднимется через пару минут. Утром пришлю итог.')
+        tg('Олег: смена тарифа на 8 ГБ подтверждена в кабинете. Сервер перезагружается, команда поднимется через пару минут, пришлю итог.')
     else:
-        tg(f'Олег: ночная смена тарифа на 8 ГБ НЕ прошла ({why}). Сервер работает на старом тарифе, деньги не списаны. Утром разберусь.')
+        tg(f'Олег: смена тарифа на 8 ГБ НЕ прошла ({why}). Сервер работает на старом тарифе, деньги не списаны. Разбираюсь.')
     return 0 if ok else 1
 
 
