@@ -43,6 +43,25 @@ def decide(usage, state_path):
             f'если его уже нет — решаем про тариф Max, иначе агенты могут замолчать.')
 
 
+def decide_5h(usage, state_path, level=85):
+    """Alert once per 5-hour window when the short limit is nearly used up."""
+    w = usage.get('five_hour') or {}
+    used, resets = float(w.get('utilization') or 0), w.get('resets_at')
+    try:
+        state = json.load(open(state_path))
+    except (OSError, ValueError):
+        state = {}
+    if used < level or state.get('alerted_5h') == resets:
+        return None
+    state['alerted_5h'] = resets
+    with open(state_path, 'w') as f:
+        json.dump(state, f)
+    t = datetime.fromisoformat(resets).astimezone().strftime('%H:%M')
+    return (f'Татьяна, короткий лимит Claude (на 5 часов) почти кончился: потрачено {round(used)}%. '
+            f'Обновится в {t} по серверу. Если агенты нужны прямо сейчас — нажми «Сброс Fable» '
+            f'(claude.ai → Настройки → Использование), он обнуляет именно этот 5-часовой лимит.')
+
+
 def send(text):
     env = dict(l.strip().split('=', 1) for l in open(ENV) if '=' in l and not l.startswith('#'))
     chat = env['TELEGRAM_ALLOWED_USER_IDS'].split(',')[0].strip()
@@ -55,10 +74,10 @@ def main():
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     usage = fetch_usage()
     print(f"{datetime.now():%Y-%m-%d %H:%M} weekly used {usage['seven_day']['utilization']}%")
-    msg = decide(usage, STATE)
-    if msg:
-        send(msg)
-        print('alert sent')
+    for msg in (decide(usage, STATE), decide_5h(usage, STATE + '.5h')):
+        if msg:
+            send(msg)
+            print('alert sent')
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@ import os, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
 import claude_usage_alert as cua
+import claude_usage_alert
 
 
 def usage(pct, resets='2026-11-17T13:00:00+00:00'):
@@ -35,3 +36,16 @@ class DecideTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FiveHourTest(unittest.TestCase):
+    def test_alerts_once_per_window(self):
+        st = tempfile.mktemp()
+        u = {'five_hour': {'utilization': 90, 'resets_at': '2026-11-12T18:30:00+00:00'}}
+        self.assertIn('Сброс Fable', claude_usage_alert.decide_5h(u, st))
+        self.assertIsNone(claude_usage_alert.decide_5h(u, st))
+        os.remove(st)
+
+    def test_quiet_below_level(self):
+        st = tempfile.mktemp()
+        self.assertIsNone(claude_usage_alert.decide_5h({'five_hour': {'utilization': 40, 'resets_at': 'x'}}, st))
