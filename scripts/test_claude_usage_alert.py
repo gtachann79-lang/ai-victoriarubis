@@ -1,0 +1,37 @@
+import os, sys, tempfile, unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+import claude_usage_alert as cua
+
+
+def usage(pct, resets='2026-11-17T13:00:00+00:00'):
+    return {'seven_day': {'utilization': pct, 'resets_at': resets}}
+
+
+class DecideTest(unittest.TestCase):
+    def setUp(self):
+        self.state = tempfile.mktemp()
+
+    def tearDown(self):
+        if os.path.exists(self.state):
+            os.remove(self.state)
+
+    def test_below_threshold_silent(self):
+        self.assertIsNone(cua.decide(usage(44), self.state))
+
+    def test_crossing_80_alerts_once(self):
+        msg = cua.decide(usage(81), self.state)
+        self.assertIn('19%', msg)
+        self.assertIsNone(cua.decide(usage(83), self.state))
+
+    def test_next_level_alerts_again(self):
+        cua.decide(usage(81), self.state)
+        self.assertIsNotNone(cua.decide(usage(91), self.state))
+
+    def test_new_week_resets(self):
+        cua.decide(usage(95), self.state)
+        self.assertIsNotNone(cua.decide(usage(85, resets='2026-11-24T13:00:00+00:00'), self.state))
+
+
+if __name__ == '__main__':
+    unittest.main()
