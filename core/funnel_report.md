@@ -3,13 +3,15 @@
 Задача Татьяны 2026-11-11. Будильник: funnel-report.timer -> строка в комнату agent.
 
 Источники:
-- Вход в воронку: ChatPlace, бот @tatyanaTatyana_ai_bot (botId 01a1caa8-872f-708b-8516-4d7e1446d672).
+- Вход в воронку (с 12.11.2026): ChatPlace, Instagram @tatyanavas_gor (botId 01a1d031-6f04-7254-b0e8-26dee68773d9),
+  автоматизация «ДЕМО — воронка в директе» (id 01a1d06c-cdbb-72da-a115-ded6f6be0277). Telegram-бот @tatyanaTatyana_ai_bot
+  из ChatPlace удалён 12.11 (был пустой). Метки выбора: демо-созвон, демо-разбор, пробник-990.
   automations_list_with_stats -> totalClients по стартовой автоматизации (за всё время);
   automations_clients(startDate=endDate=сегодня) -> за сегодня.
 - Источники (метки): ref_links_list (ссылки с метками Инстаграм/YouTube/Telegram/...) и tags_list.
   На 2026-11-11 ни ссылок, ни меток источника нет.
 - Покупки: письма об оплате ОТ КЛИЕНТОВ в Gmail Татьяны (не её расходы: VDSINA, Stripe/SERVERS TECH,
-  ChatPlace/CloudPayments, Kie, OpenAI, Paydigital — это её траты, НЕ считать).
+  ChatPlace/CloudPayments, Kie, OpenAI, Paydigital, Robokassa/OFD (прокси proxy6), RUVDS — это её траты, НЕ считать).
   На 2026-11-11 писем об оплате от клиентов нет.
 - Конверсия = купили / зашли * 100, при 0 зашедших писать «—».
 

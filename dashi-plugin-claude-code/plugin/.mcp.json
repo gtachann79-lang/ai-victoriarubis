@@ -5,6 +5,31 @@
       "args": [
         "./src/server.ts"
       ]
+    },
+    "chatplace": {
+      "url": "https://mcp.chatplace.io/mcp",
+      "headers": {
+        "Authorization": "Bearer cpk_91b62d5da6455bcfb5655afcba40aaa8a45b5fb5"
+      }
+    },
+    "playwright": {
+      "command": "/root/.hermes/tools/node-26.7.0-linux-x64/bin/playwright-mcp",
+      "args": [
+        "--cdp-endpoint",
+        "http://127.0.0.1:9222"
+      ],
+      "env": {
+        "PATH": "/root/.hermes/tools/node-26.7.0-linux-x64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      }
+    },
+    "vk-browser": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--cdp-endpoint",
+        "http://127.0.0.1:9226"
+      ]
     }
   }
 }

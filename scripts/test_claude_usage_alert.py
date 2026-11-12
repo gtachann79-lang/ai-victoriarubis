@@ -34,9 +34,6 @@ class DecideTest(unittest.TestCase):
         self.assertIsNotNone(cua.decide(usage(85, resets='2026-11-24T13:00:00+00:00'), self.state))
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class FiveHourTest(unittest.TestCase):
     def test_alerts_once_per_window(self):
@@ -49,3 +46,7 @@ class FiveHourTest(unittest.TestCase):
     def test_quiet_below_level(self):
         st = tempfile.mktemp()
         self.assertIsNone(claude_usage_alert.decide_5h({'five_hour': {'utilization': 40, 'resets_at': 'x'}}, st))
+
+
+if __name__ == '__main__':
+    unittest.main()
