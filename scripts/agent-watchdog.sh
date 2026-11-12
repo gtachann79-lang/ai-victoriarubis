@@ -27,6 +27,7 @@ declare -A AGENTS=(
   [agent-Eduard]="/root/ai-eduard"
   [agent-strategist]="/root/ai-strategist"
   [agent-nastya]="/root/ai-nastya"
+  [agent-montage]="/root/ai-montage"
 )
 
 declare -A HERMES=(
