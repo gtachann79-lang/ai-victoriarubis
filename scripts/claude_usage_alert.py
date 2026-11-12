@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Warn Tatyana in Telegram when the weekly Claude subscription limit runs low.
+
+Agreed 2026-11-12: below 20% left -> tell her, she decides on the Max plan.
+Alerts once per level (80/90/95% used) per weekly cycle. Run hourly (systemd timer).
+"""
+import json, os, sys, urllib.parse, urllib.request
+from datetime import datetime
+
+CREDS = '/root/.claude/.credentials.json'
+ENV = '/root/ai-victoriarubis/secrets/channel.env'
+STATE = '/root/ai-victoriarubis/state/claude_usage_alert.json'
+LEVELS = (80, 90, 95)
+
+
+def fetch_usage():
+    token = json.load(open(CREDS))['claudeAiOauth']['accessToken']
+    req = urllib.request.Request('https://api.anthropic.com/api/oauth/usage', headers={
+        'Authorization': 'Bearer ' + token, 'anthropic-beta': 'oauth-2025-04-20'})
+    return json.load(urllib.request.urlopen(req, timeout=30))
+
+
+def decide(usage, state_path):
+    """Return alert text if a new level was crossed this cycle, else None."""
+    week = usage['seven_day']
+    used, resets = float(week['utilization']), week['resets_at']
+    try:
+        state = json.load(open(state_path))
+    except (OSError, ValueError):
+        state = {}
+    if state.get('resets_at') != resets:
+        state = {'resets_at': resets, 'alerted': 0}
+    level = max((l for l in LEVELS if used >= l), default=0)
+    if level <= state['alerted']:
+        return None
+    state['alerted'] = level
+    with open(state_path, 'w') as f:
+        json.dump(state, f)
+    day = datetime.fromisoformat(resets).strftime('%d.%m')
+    left = 100 - round(used)
+    return (f'Татьяна, лимит подписки Claude на неделю почти кончился: осталось {left}%. '
+            f'Обновится {day}. Как договаривались — решаем про тариф Max, иначе агенты могут замолчать.')
+
+
+def send(text):
+    env = dict(l.strip().split('=', 1) for l in open(ENV) if '=' in l and not l.startswith('#'))
+    chat = env['TELEGRAM_ALLOWED_USER_IDS'].split(',')[0].strip()
+    data = urllib.parse.urlencode({'chat_id': chat, 'text': text}).encode()
+    urllib.request.urlopen(f"https://api.telegram.org/bot{env['TELEGRAM_BOT_TOKEN']}/sendMessage",
+                           data=data, timeout=30)
+
+
+def main():
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    usage = fetch_usage()
+    print(f"{datetime.now():%Y-%m-%d %H:%M} weekly used {usage['seven_day']['utilization']}%")
+    msg = decide(usage, STATE)
+    if msg:
+        send(msg)
+        print('alert sent')
+
+
+if __name__ == '__main__':
+    sys.exit(main())
