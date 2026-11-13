@@ -116,8 +116,10 @@ class Secretary:
 
     def _history(self, chat_id): return self._load(f"history/{chat_id}.json", [])
 
-    def _remember(self, chat_id, who, text):
-        h = (self._history(chat_id) + [{"who": who, "text": text, "ts": int(time.time())}])[-HISTORY_KEEP:]
+    def _remember(self, chat_id, who, text, name=""):
+        entry = {"who": who, "text": text, "ts": int(time.time())}
+        if name: entry["name"] = name
+        h = (self._history(chat_id) + [entry])[-HISTORY_KEEP:]
         self._save(f"history/{chat_id}.json", h)
 
     # --- updates -----------------------------------------------------------
@@ -172,7 +174,7 @@ class Secretary:
         if not text:
             self._notify_owner(f"Секретарь: {who} прислал(а) голосовое, фото или файл. Ответь сам(а).")
             return
-        self._remember(chat_id, "client", text)
+        self._remember(chat_id, "client", text, name=who)
         try:
             with open(self.knowledge_path) as f: knowledge = f.read()
         except OSError:
