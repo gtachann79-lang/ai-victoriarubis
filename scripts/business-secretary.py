@@ -18,7 +18,7 @@ Env: SECRETARY_BOT_TOKEN, SECRETARY_OWNER_ID, SECRETARY_KNOWLEDGE (path),
      SECRETARY_STATE_DIR, SECRETARY_MODEL (default sonnet),
      SECRETARY_ONLY_CHATS (comma-separated chat ids; empty = every chat Telegram gives us).
 """
-import json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request
+import datetime, json, os, subprocess, sys, tempfile, time, urllib.parse, urllib.request
 
 HANDOVER = "[ВЛАДЕЛЬЦУ]"
 PAUSE_HOURS = 12
@@ -41,6 +41,15 @@ SYSTEM = """Ты секретарь, который отвечает клиен�
 БАЗА ЗНАНИЙ ВЛАДЕЛЬЦА:
 {knowledge}
 """
+
+
+OWNER_TZ = datetime.timezone(datetime.timedelta(hours=5))  # Perm, no DST
+WEEKDAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
+
+
+def local_now_text(ts=None):
+    t = datetime.datetime.fromtimestamp(time.time() if ts is None else ts, OWNER_TZ)
+    return f"Сейчас у Татьяны: {WEEKDAYS[t.weekday()]}, {t:%d.%m.%Y, %H:%M} (время Перми)"
 
 
 def claude_argv(model):
@@ -170,7 +179,7 @@ class Secretary:
             knowledge = ""
         dialogue = "\n".join(f"{'Клиент' if h['who'] == 'client' else 'Мы'}: {h['text']}"
                              for h in self._history(chat_id))
-        prompt = f"Переписка с клиентом (последнее сообщение внизу):\n<<<\n{dialogue}\n>>>\nНапиши ответ клиенту."
+        prompt = f"{local_now_text()}\nПереписка с клиентом (последнее сообщение внизу):\n<<<\n{dialogue}\n>>>\nНапиши ответ клиенту."
         try:
             answer = self.model(SYSTEM.format(knowledge=knowledge), prompt).strip()
             print(f"model answer chat={chat_id}: {answer[:200]!r}", file=sys.stderr)

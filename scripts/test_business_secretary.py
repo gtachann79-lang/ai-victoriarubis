@@ -154,4 +154,11 @@ old = msg(CLIENT, mid=30); old["business_message"]["date"] = int(time.time()) - 
 s.handle(old)
 assert prompts == [] and s.api.sent() == []
 
+# 13. The model knows the owner's local day and time (weekend / off-hours rules live in the knowledge file).
+assert sec.local_now_text(1794560400) == "Сейчас у Татьяны: пятница, 13.11.2026, 14:00 (время Перми)", sec.local_now_text(1794560400)
+assert sec.local_now_text(1794733200).startswith("Сейчас у Татьяны: воскресенье, 15.11.2026")
+s, prompts = make()
+s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=40))
+assert "Сейчас у Татьяны:" in prompts[0], "no local time in prompt"
+
 print("PASS")
