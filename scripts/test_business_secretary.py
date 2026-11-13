@@ -161,4 +161,9 @@ s, prompts = make()
 s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=40))
 assert "Сейчас у Татьяны:" in prompts[0], "no local time in prompt"
 
+# 14. Markdown bold never reaches the client as literal asterisks (messages go without parse_mode).
+s, prompts = make(model_answer="**СТАРТ**: 7 500 ₽")
+s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=50))
+assert to_client(s)[0]["text"] == "СТАРТ: 7 500 ₽", to_client(s)
+
 print("PASS")

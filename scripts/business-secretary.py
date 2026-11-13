@@ -183,7 +183,7 @@ class Secretary:
                              for h in self._history(chat_id))
         prompt = f"{local_now_text()}\nПереписка с клиентом (последнее сообщение внизу):\n<<<\n{dialogue}\n>>>\nНапиши ответ клиенту."
         try:
-            answer = self.model(SYSTEM.format(knowledge=knowledge), prompt).strip()
+            answer = self.model(SYSTEM.format(knowledge=knowledge), prompt).strip().replace("**", "")
             print(f"model answer chat={chat_id}: {answer[:200]!r}", file=sys.stderr)
         except Exception as e:
             print(f"model failed chat={chat_id}: {e}", file=sys.stderr)
