@@ -20,6 +20,15 @@ def fetch_usage():
     return json.load(urllib.request.urlopen(req, timeout=30))
 
 
+def cycle_key(resets_at):
+    """Stable id of a limit window: resets_at drifts by sub-seconds between API calls,
+    so round it to the nearest 10 minutes."""
+    if not resets_at:
+        return None
+    t = datetime.fromisoformat(resets_at).timestamp()
+    return int(round(t / 600) * 600)
+
+
 def decide(usage, state_path):
     """Return alert text if a new level was crossed this cycle, else None."""
     week = usage['seven_day']
@@ -28,8 +37,8 @@ def decide(usage, state_path):
         state = json.load(open(state_path))
     except (OSError, ValueError):
         state = {}
-    if state.get('resets_at') != resets:
-        state = {'resets_at': resets, 'alerted': 0}
+    if state.get('cycle') != cycle_key(resets):
+        state = {'cycle': cycle_key(resets), 'alerted': 0}
     level = max((l for l in LEVELS if used >= l), default=0)
     if level <= state['alerted']:
         return None
@@ -51,9 +60,9 @@ def decide_5h(usage, state_path, level=85):
         state = json.load(open(state_path))
     except (OSError, ValueError):
         state = {}
-    if used < level or state.get('alerted_5h') == resets:
+    if used < level or state.get('alerted_5h') == cycle_key(resets):
         return None
-    state['alerted_5h'] = resets
+    state['alerted_5h'] = cycle_key(resets)
     with open(state_path, 'w') as f:
         json.dump(state, f)
     t = datetime.fromisoformat(resets).astimezone().strftime('%H:%M')
