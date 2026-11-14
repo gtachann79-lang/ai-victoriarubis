@@ -35,6 +35,12 @@ class DecideTest(unittest.TestCase):
         self.assertIsNone(cua.decide(usage(80, '2026-11-17T12:59:59.944639+00:00'), self.state))
         self.assertIsNone(cua.decide(usage(83, '2026-11-17T13:00:00.179418+00:00'), self.state))
 
+    def test_manual_reset_rearms_alerts(self):
+        # Tatyana pressed "full reset": same resets_at, usage drops to ~1%
+        self.assertIsNotNone(cua.decide(usage(91), self.state))
+        self.assertIsNone(cua.decide(usage(1), self.state))
+        self.assertIsNotNone(cua.decide(usage(81), self.state))
+
     def test_new_week_resets(self):
         cua.decide(usage(95), self.state)
         self.assertIsNotNone(cua.decide(usage(85, resets='2026-11-24T13:00:00+00:00'), self.state))

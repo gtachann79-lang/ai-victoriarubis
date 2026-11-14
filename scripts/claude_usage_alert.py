@@ -40,6 +40,11 @@ def decide(usage, state_path):
     if state.get('cycle') != cycle_key(resets):
         state = {'cycle': cycle_key(resets), 'alerted': 0}
     level = max((l for l in LEVELS if used >= l), default=0)
+    if level < state['alerted'] and used < LEVELS[0]:
+        # usage dropped below all levels within the same window: manual "full reset"
+        state['alerted'] = 0
+        with open(state_path, 'w') as f:
+            json.dump(state, f)
     if level <= state['alerted']:
         return None
     state['alerted'] = level
