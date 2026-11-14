@@ -156,6 +156,7 @@ github · WebFetch / WebSearch
 - **ассистент** (Вера) → `agent-assistant`
 - **коммерческий директор** (Рита) → `agent-sales`
 - **стратег** (Вова) → `agent-strategist`
+- **монтажёр** (Витя) → `agent-montage` — монтирует рилсы и видео (нарезка, субтитры, музыка, аватар), Telegram-бот @montagVitya_ai_bot, папка /root/ai-montage
 - **Ваня** (Hermes) → `hermes --profile default -z "<текст>"`
 
 Команда отправки задачи в чужую комнату:
