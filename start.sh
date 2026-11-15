@@ -79,6 +79,8 @@ chmod 600 "$STATE_DIR_ABS/.env"
 echo "Запускаю агента... (остановить — Ctrl+C)"
 echo "Теперь напиши своему боту в Telegram — он ответит."
 cd "$PLUGIN_DIR"
+# Mods from course lesson 5 (15.11.2026)
+export CLAUDE_CODE_PLUGIN_DIRS="$HOME/rubis-agent-skills/mods/limit-warn:$HOME/rubis-agent-skills/mods/reply-guard:$HOME/rubis-agent-skills/mods/unstick"
 exec env IS_SANDBOX=1 claude \
   --dangerously-skip-permissions \
   --model claude-opus-5-5 \
