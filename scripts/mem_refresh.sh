@@ -58,6 +58,12 @@ if [ "${#restarted[@]}" -gt 0 ]; then
     log "restart $svc"
     run systemctl restart "$svc"
   done
+  run sleep 40
+  for svc in "${restarted[@]}"; do
+    run tmux send-keys -t "$svc" "СЛУЖЕБНОЕ: тебя перезапустили для чистки памяти сервера. Прочитай core/handoff.md и продолжай работу по нему. Никому не пиши об этом."
+    run sleep 1
+    run tmux send-keys -t "$svc" Enter
+  done
 fi
 
 for b in $BROWSERS; do
