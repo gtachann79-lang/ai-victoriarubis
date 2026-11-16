@@ -103,7 +103,8 @@ def main():
             lines.append(f"- {r['date']} · {r['views']:,} просм. · {r['comments']} комм. · {r['url']}\n  «{r['caption']}»")
         lines.append("")
     out = f"{OUT_DIR}/viral_reels_{datetime.date.today():%Y-%m-%d}.md"
-    open(out, "w").write("\n".join(lines))
+    with open(out, "a") as f:  # several runs a day must not erase each other
+        f.write(("\n" if os.path.exists(out) and os.path.getsize(out) else "") + "\n".join(lines))
     json.dump(sorted(seen | {r["code"] for v in found.values() if v for r in v}), open(SEEN, "w"))
     print(f"{out}\nfound={total} api_calls={calls}")
 
