@@ -11,6 +11,7 @@ import argparse, json, subprocess, sys, time
 import numpy as np
 
 MODEL = "/root/.cache/rvm/rvm_mobilenetv3_fp32.onnx"
+CREAM = np.array([0.96, 0.92, 0.86], dtype=np.float32)
 
 
 def probe(path):
@@ -41,7 +42,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src"); ap.add_argument("bg"); ap.add_argument("out")
     ap.add_argument("--downsample", type=float, default=0.25)
-    ap.add_argument("--max-seconds", type=float, default=0, help="process only the first N seconds (preview)")
+    ap.add_argument("--max-seconds", type=float, default=0, help="process only N seconds (preview)")
+    ap.add_argument("--start", type=float, default=0, help="preview start second")
+    ap.add_argument("--smooth", type=float, default=0, help="alpha EMA weight of previous frame (0..0.8), less flicker")
+    ap.add_argument("--self-blur", type=int, default=0,
+                    help="ignore bg image: blur the original background (portrait mode); value = blur radius px")
+    ap.add_argument("--lighten", type=float, default=0, help="with --self-blur: mix blurred bg toward warm cream (0..1)")
     a = ap.parse_args()
 
     import onnxruntime as ort
@@ -49,12 +55,15 @@ def main():
     sess = ort.InferenceSession(MODEL, providers=["CPUExecutionProvider"])
     # ffmpeg applies rotation metadata on decode, so read the real decoded size from one frame
     w, h, fps = probe(a.src)
-    t_args = ["-t", str(a.max_seconds)] if a.max_seconds else []
+    t_args = (["-ss", str(a.start)] if a.start else []) + (["-t", str(a.max_seconds)] if a.max_seconds else [])
     first = subprocess.run(["ffmpeg", "-v", "error", "-i", a.src, "-frames:v", "1", "-f", "rawvideo",
                             "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
     if len(first) != w * h * 3:
         w, h = h, w
-    bg = cover_fit(Image.open(a.bg), w, h)
+    bg = None if a.self_blur else cover_fit(Image.open(a.bg), w, h)
+    if a.self_blur:
+        import cv2
+        k = a.self_blur * 2 + 1
 
     dec = subprocess.Popen(["ffmpeg", "-v", "error", *t_args, "-i", a.src, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                            stdout=subprocess.PIPE)
@@ -74,7 +83,15 @@ def main():
         src = frame.transpose(2, 0, 1)[None]
         fgr, pha, *rec = sess.run(None, {"src": src, "r1i": rec[0], "r2i": rec[1], "r3i": rec[2],
                                          "r4i": rec[3], "downsample_ratio": ds})
-        enc.stdin.write(composite(fgr[0].transpose(1, 2, 0), pha[0].transpose(1, 2, 0), bg).tobytes())
+        alpha = pha[0].transpose(1, 2, 0)
+        if a.smooth:
+            alpha = alpha if n == 0 else a.smooth * prev + (1 - a.smooth) * alpha
+            prev = alpha
+        back = cv2.GaussianBlur(frame, (k, k), 0) if a.self_blur else bg
+        if a.self_blur and a.lighten:
+            back = back * (1 - a.lighten) + CREAM * a.lighten
+        fg = frame if a.self_blur else fgr[0].transpose(1, 2, 0)
+        enc.stdin.write(composite(fg, alpha, back).tobytes())
         n += 1
         if n % 250 == 0:
             print(f"{n} frames, {n / (time.time() - t0):.1f} fps", flush=True)
