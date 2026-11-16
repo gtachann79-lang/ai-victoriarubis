@@ -1,5 +1,5 @@
 import unittest
-from channel_counter import classify, db, save, stats, report
+from channel_counter import classify, db, save, stats, report, wants_report
 
 DAY = 86400
 NOW = 1_800_000_000
@@ -42,6 +42,17 @@ class T(unittest.TestCase):
         self.assertEqual((s1["short"], s1["bots"], s1["repeat"]), (1, 1, 1))
         self.assertEqual(s7["by_link"], {"threads": 1, "без ссылки": 2})
         self.assertIn("30 дней: пришли 4, ушли 2", report(self.c, NOW))
+
+
+class Cmd(unittest.TestCase):
+    def m(self, text, uid=7, typ="private"):
+        return {"chat": {"type": typ}, "from": {"id": uid}, "text": text}
+
+    def test_wants_report(self):
+        self.assertTrue(wants_report(self.m("/stats"), 7))
+        self.assertTrue(wants_report(self.m("/start"), 7))
+        self.assertFalse(wants_report(self.m("/start", uid=8), 7))
+        self.assertFalse(wants_report(self.m("/stats", typ="group"), 7))
 
 
 if __name__ == "__main__":

@@ -89,6 +89,12 @@ def report(c, now=None):
     return "Канал — подписки\n\n" + "\n\n".join(out)
 
 
+def wants_report(msg, owner):
+    """Owner's private /stats or /start -> send the report."""
+    return (msg.get("chat", {}).get("type") == "private" and msg.get("from", {}).get("id") == owner
+            and (msg.get("text") or "").split("@")[0].strip() in ("/stats", "/start"))
+
+
 def api(token, method, **params):
     url = f"https://api.telegram.org/bot{token}/{method}"
     data = urllib.parse.urlencode({k: json.dumps(v) if isinstance(v, (list, dict)) else v for k, v in params.items()}).encode()
@@ -114,9 +120,7 @@ def main():
             if ev:
                 save(c, ev)
                 continue
-            msg = upd.get("message") or {}
-            if msg.get("chat", {}).get("type") == "private" and msg.get("from", {}).get("id") == owner \
-                    and (msg.get("text") or "").startswith("/stats"):
+            if wants_report(upd.get("message") or {}, owner):
                 api(token, "sendMessage", chat_id=owner, text=report(c))
 
 
