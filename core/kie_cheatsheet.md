@@ -16,6 +16,7 @@
 | Оживить фото (5–6 с) | hailuo/2-3-image-to-video-standard | 30 кр 6 с 768P (~15 ₽) | wan/2-6-flash-image-to-video 20 кр 5 с без звука |
 | Видео по описанию, дёшево | google/gemini-omni-flash-1-2 | 9 кр/с 720P | veo-3-1 Lite 30 кр за ролик 720P |
 | Видео со звуком и голосом | veo-3-1 (Fast/Quality — дороже Lite) | от 30 кр за ролик | kling-3.0/video 22.7 кр/с 720P со звуком |
+| Переделать готовое видео (стиль, замена фона) | bytedance/seedance-2-5-flash (Video to Video, бета) | 480P 11.5 кр/с × (длина исходника + результата): 10 с → ~230 кр (~115 ₽) | 720P 25.5 кр/с; для текст/фото→видео дороже Hailuo/Gemini — не брать |
 | Говорящий аватар по аудио (голос Татьяны) | kling/ai-avatar-standard | 10.1 кр/с 720P (30 с ≈ 150 ₽) | infinitalk/from-audio 3–12 кр/с, до 15 с |
 | Музыка (песня, фон) | ai-music-api/generate (Suno, V4_5) | 12 кр за запрос (2 трека) | extend — продлить трек |
 | Озвучка текста (русский) | elevenlabs/text-to-speech-multilingual-v2 | 12 кр / 1000 знаков | google/gemini-3-1-flash-tts |
