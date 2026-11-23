@@ -7,7 +7,7 @@ Uses the community token (secrets/vk_community.env) through the RU proxy
 (secrets/ru_proxy.env): VK API is unreachable from the server directly.
 Image: vertical 1080x1920 is best (VK stories format).
 """
-import json, subprocess, sys
+import json, subprocess, sys, time
 
 SECRETS = "/root/ai-victoriarubis/secrets"
 API = "https://api.vk.com/method/"
@@ -36,11 +36,16 @@ def story_ref(r):
     return s["owner_id"], s["id"]
 
 
-def curl(proxy, url, *args):
-    # curl, not urllib: the proxy is socks/http with auth and curl handles both.
-    out = subprocess.run(["curl", "-s", "-m", "60", "-x", proxy, url, *args],
-                         capture_output=True, text=True, check=True).stdout
-    return json.loads(out)
+def curl(proxy, url, *args, tries=3):
+    # curl, not urllib: the proxy is socks with auth. The RU proxy sometimes drops the
+    # handshake (curl exit 97), so retry. Never put the command in errors: it holds the token.
+    px = ["-x", proxy] if proxy else []
+    for i in range(tries):
+        r = subprocess.run(["curl", "-s", "-m", "60", *px, url, *args], capture_output=True, text=True)
+        if r.returncode == 0:
+            return json.loads(r.stdout)
+        time.sleep(3 * (i + 1))
+    raise RuntimeError(f"curl failed (exit {r.returncode}) for {url.split('?')[0]}")
 
 
 def call(proxy, token, method, **params):
@@ -51,12 +56,21 @@ def call(proxy, token, method, **params):
 def publish(image):
     c, proxy = env("vk_community.env"), env("ru_proxy.env")["RU_PROXY_URL"]
     tok, gid = c["VK_COMMUNITY_TOKEN"], c["VK_GROUP_ID"]
-    srv = call(proxy, tok, "stories.getPhotoUploadServer", add_to_news=1, group_id=gid)
-    if "error" in srv:
-        raise RuntimeError(f"getPhotoUploadServer failed: {json.dumps(srv)[:300]}")
-    # VK rejects the upload ("go upload error") without an explicit image MIME type.
     mime = "image/png" if image.lower().endswith(".png") else "image/jpeg"
-    up = upload_result(curl(proxy, srv["response"]["upload_url"], "-F", f"file=@{image};type={mime}"))
+    err = None
+    for attempt in range(4):  # VK upload intermittently answers "go upload error"; a fresh server URL helps
+        srv = call(proxy, tok, "stories.getPhotoUploadServer", add_to_news=1, group_id=gid)
+        if "error" in srv:
+            raise RuntimeError(f"getPhotoUploadServer failed: {json.dumps(srv)[:300]}")
+        # Explicit MIME is required; upload host (pu.vk.com) is reachable directly, proxy makes it flakier.
+        try:
+            up = upload_result(curl(None, srv["response"]["upload_url"], "-F", f"file=@{image};type={mime}"))
+            break
+        except RuntimeError as e:
+            err = e
+            time.sleep(5 * (attempt + 1))
+    else:
+        raise err
     return story_ref(call(proxy, tok, "stories.save", upload_results=up))
 
 
