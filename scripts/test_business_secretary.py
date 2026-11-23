@@ -13,7 +13,7 @@ OWNER, CLIENT, STRANGER = 111, 222, 333
 class FakeApi:
     def __init__(self): self.calls = []
     def __call__(self, method, **params):
-        self.calls.append((method, params)); return {"ok": True, "result": {}}
+        self.calls.append((method, params)); return {"ok": True, "result": {"message_id": 900 + len(self.calls)}}
     def sent(self): return [p for m, p in self.calls if m == "sendMessage"]
 
 
@@ -165,5 +165,45 @@ assert "Сейчас у Татьяны:" in prompts[0], "no local time in prompt
 s, prompts = make(model_answer="**СТАРТ**: 7 500 ₽")
 s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=50))
 assert to_client(s)[0]["text"] == "СТАРТ: 7 500 ₽", to_client(s)
+
+
+# 18. Owner answers a secretary notification in the bot chat -> polished reply goes to that client.
+def owner_reply(text, reply_to, from_id=OWNER):
+    return {"message": {"message_id": 5000, "from": {"id": from_id}, "chat": {"id": from_id, "type": "private"},
+                        "date": int(time.time()), "text": text, "reply_to_message": {"message_id": reply_to}}}
+
+s, prompts = make(model_answer="[ВЛАДЕЛЬЦУ] предлагает сотрудничество")
+s.handle(conn(OWNER)); s.handle(msg(CLIENT, text="Отправить статью?", mid=60))
+note = [c for c in s.api.calls if c[1].get("chat_id") == OWNER][-1]
+note_id = 900 + s.api.calls.index(note) + 1
+s.model = lambda system, prompt: (prompts.append(system + "\n" + prompt), "Да, пришлите, пожалуйста, с удовольствием почитаю!")[1]
+before = len(to_client(s))
+s.handle(owner_reply("Пусть присылают", note_id))
+out = to_client(s)[before:]
+assert len(out) == 1 and out[0]["chat_id"] == CLIENT and out[0]["business_connection_id"] == "C1", s.api.calls
+assert out[0]["text"] == "Да, пришлите, пожалуйста, с удовольствием почитаю!"
+assert "Пусть присылают" in prompts[-1] and "Отправить статью?" in prompts[-1], "owner draft / dialogue not in prompt"
+assert any("Отправила" in p["text"] or "Отправил" in p["text"] for p in to_owner(s)), "owner not told what was sent"
+assert s.paused.get(str(CLIENT), 0) > time.time(), "chat must pause: the owner took over"
+
+# 19. A stranger replying in the bot chat is ignored (no model call, nothing to any client).
+s, prompts = make(model_answer="[ВЛАДЕЛЬЦУ] x")
+s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=61)); n = len(prompts); c = len(to_client(s))
+s.handle(owner_reply("Пусть присылают", 902, from_id=STRANGER))
+assert len(prompts) == n and len(to_client(s)) == c
+
+# 20. Owner writes to the bot without replying to a notification -> short hint, nothing to clients.
+s, prompts = make(); s.handle(conn(OWNER)); n = len(prompts)
+s.handle({"message": {"message_id": 1, "from": {"id": OWNER}, "chat": {"id": OWNER}, "date": int(time.time()), "text": "привет"}})
+assert len(prompts) == n and to_client(s) == [] and len(to_owner(s)) == 1
+
+# 21. Polishing fails -> nothing goes to the client, owner told to answer herself.
+s, prompts = make(model_answer="[ВЛАДЕЛЬЦУ] x")
+s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=62))
+note_id = 900 + 1  # the owner notification is the first API call
+def boom(system, prompt): raise RuntimeError("timeout")
+s.model = boom; c = len(to_client(s))
+s.handle(owner_reply("Да", note_id))
+assert len(to_client(s)) == c and "не смог" in to_owner(s)[-1]["text"]
 
 print("PASS")
