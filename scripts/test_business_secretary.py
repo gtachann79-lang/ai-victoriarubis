@@ -206,4 +206,17 @@ s.model = boom; c = len(to_client(s))
 s.handle(owner_reply("Да", note_id))
 assert len(to_client(s)) == c and "не смог" in to_owner(s)[-1]["text"]
 
+
+# 22. Reply to an OLD notification (sent before notes existed / restart) -> client found by name in history.
+s, prompts = make(model_answer="[ВЛАДЕЛЬЦУ] x")
+s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=63))
+s.notes = {}  # as after an upgrade: the link is lost
+s.model = lambda system, prompt: "Да, пришлите, пожалуйста!"
+old = {"message": {"message_id": 5001, "from": {"id": OWNER}, "chat": {"id": OWNER, "type": "private"},
+       "date": int(time.time()), "text": "Пусть присылают",
+       "reply_to_message": {"message_id": 777, "text": "Секретарь: Аня ждёт твоего ответа. Клиент: «x». Суть: x"}}}
+c = len(to_client(s)); s.handle(old)
+out = to_client(s)[c:]
+assert len(out) == 1 and out[0]["chat_id"] == CLIENT and out[0]["text"] == "Да, пришлите, пожалуйста!", s.api.calls
+
 print("PASS")
