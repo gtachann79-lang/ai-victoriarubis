@@ -169,10 +169,27 @@ class Secretary:
             self.notes = dict(list(self.notes.items())[-NOTES_KEEP:])
             self._save("notes.json", self.notes)
 
+    def _note_from_text(self, note_text):
+        """Fallback for notifications sent before notes.json existed: «Секретарь: <who> ждёт…»."""
+        if not note_text.startswith("Секретарь: "):
+            return None
+        rest = note_text[len("Секретарь: "):]
+        who = next((rest.split(sep, 1)[0] for sep in (" ждёт", " прислал") if sep in rest), None)
+        live = [cid for cid, c in self.connections.items()
+                if c["user_id"] == self.owner_id and c["enabled"] and c["can_reply"]]
+        hist = os.path.join(self.state_dir, "history")
+        if not who or len(live) != 1:
+            return None
+        for f in sorted(os.listdir(hist), key=lambda n: os.path.getmtime(os.path.join(hist, n)), reverse=True):
+            if any(h.get("name") == who for h in self._load(f"history/{f}", [])):
+                return {"cid": live[0], "chat": int(f[:-5]), "who": who}
+        return None
+
     def _on_owner_message(self, m):
         """The owner replies to a notification in the bot chat -> polished answer to that client."""
         text = m.get("text")
-        note = self.notes.get(str((m.get("reply_to_message") or {}).get("message_id")))
+        ref = m.get("reply_to_message") or {}
+        note = self.notes.get(str(ref.get("message_id"))) or self._note_from_text(ref.get("text") or "")
         if not text or not note:
             self._notify_owner(OWNER_HINT); return
         try:
