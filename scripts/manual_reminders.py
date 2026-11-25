@@ -66,8 +66,29 @@ def post_text(r):
     return t
 
 
-def header(r):
-    return f"Руками сейчас ({r['when']:%H:%M}): {r['place']} — {r['what']}.\nТекст и файл — ниже."
+def groups(rs):
+    """Rows planned for the same minute go out as one notice."""
+    out = {}
+    for r in rs:
+        out.setdefault(r["when"], []).append(r)
+    return [out[k] for k in sorted(out)]
+
+
+def plan(group):
+    """Messages for one notice: header with all tasks, each distinct text once, each distinct file once."""
+    head = [f"Руками сейчас ({group[0]['when']:%H:%M}):"] + [f"- {r['place']} — {r['what']}" for r in group]
+    steps = [("text", "\n".join(head + ["Текст и файлы — ниже."]))]
+    texts = {}
+    for r in group:
+        t = post_text(r)
+        if t:
+            texts.setdefault(t, []).append(r["place"])
+    for t, places in texts.items():
+        steps.append(("text", t if len(texts) == 1 and len(group) == 1 else f"Для {', '.join(places)}:\n{t}"))
+    seen = []
+    for r in group:
+        seen += [f for f in r["files"] if f not in seen]
+    return steps + [("file", f) for f in seen]
 
 
 def set_status(text, r, status):
@@ -89,7 +110,7 @@ def _env():
     return env["TELEGRAM_BOT_TOKEN"], env["TELEGRAM_ALLOWED_USER_IDS"].split(",")[0].strip()
 
 
-def send_row(r):
+def send_group(group):
     import requests
     token, chat = _env()
     api = f"https://api.telegram.org/bot{token}"
@@ -99,17 +120,17 @@ def send_row(r):
         if not resp.json().get("ok"):
             raise RuntimeError(f"{method}: {resp.json().get('description', resp.status_code)}")
 
-    for f in r["files"]:
-        if not os.path.isfile(f):
-            raise RuntimeError(f"нет файла {f}")
-    call("sendMessage", text=header(r))
-    text = post_text(r)
-    if text:
-        call("sendMessage", text=text)
-    for f in r["files"]:
-        kind = media_kind(f)
-        with open(f, "rb") as fh:
-            call(f"send{kind.capitalize()}", files={kind: fh})
+    steps = plan(group)
+    for kind, value in steps:
+        if kind == "file" and not os.path.isfile(value):
+            raise RuntimeError(f"нет файла {value}")
+    for kind, value in steps:
+        if kind == "text":
+            call("sendMessage", text=value)
+        else:
+            media = media_kind(value)
+            with open(value, "rb") as fh:
+                call(f"send{media.capitalize()}", files={media: fh})
 
 
 def run(path, now):
@@ -121,13 +142,14 @@ def run(path, now):
             return
         for r in skip:
             text = set_status(text, r, "пропущено")
-        for r in send:
+        for group in groups(send):
             try:
-                send_row(r)
+                send_group(group)
                 status = f"отправлено {now:%d.%m %H:%M}"
-            except Exception as e:  # keep going with other rows, show the reason in the table
+            except Exception as e:  # keep going with other groups, show the reason in the table
                 status = "ошибка: " + str(e).replace("|", "/")[:120]
-            text = set_status(text, r, status)
+            for r in group:
+                text = set_status(text, r, status)
         fh.seek(0)
         fh.write(text)
         fh.truncate()
