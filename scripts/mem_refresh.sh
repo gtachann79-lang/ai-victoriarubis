@@ -11,6 +11,9 @@ MCP_LIMIT_MB="${MCP_LIMIT_MB:-600}"
 BROWSER_LIMIT_MB="${BROWSER_LIMIT_MB:-1200}"
 HANDOFF_WAIT="${HANDOFF_WAIT:-180}"
 DRY_RUN="${DRY_RUN:-0}"
+# DAY_MODE=1 (daytime cron): browsers only, only when RAM is low and no agent is busy.
+DAY_MODE="${DAY_MODE:-0}"
+LOW_RAM_MB="${LOW_RAM_MB:-1500}"
 AGENTS="${AGENTS:-agent-marketing agent-nastya agent-assistant agent-sales agent-strategist agent-montage}"
 BROWSERS="${BROWSERS:-agent-browser vk-browser}"
 
@@ -38,6 +41,28 @@ descendants_rss_mb() {
 profile_rss_mb() {
   ps -eo rss=,args= | awk -v prof="$1/profile" 'index($0, prof) && /chrome/ {t+=$1} END {printf "%d\n", t/1024}'
 }
+
+avail_mb() { free -m | awk '/^Mem:/{print $7}'; }
+agents_busy() {
+  local s
+  for s in $AGENTS agent-Eduard; do
+    tmux capture-pane -pt "$s" 2>/dev/null | grep -q "esc to interrupt" && { echo "$s"; return 0; }
+  done
+  return 1
+}
+
+if [ "$DAY_MODE" = 1 ]; then
+  a=$(avail_mb)
+  if [ "$a" -ge "$LOW_RAM_MB" ]; then
+    log "day: RAM available ${a}MB >= ${LOW_RAM_MB}MB, nothing to do"
+    exit 0
+  fi
+  if busy=$(agents_busy); then
+    log "day: RAM available ${a}MB low, but $busy is busy — skip browser restart"
+    exit 0
+  fi
+  AGENTS=""
+fi
 
 restarted=()
 for svc in $AGENTS; do
