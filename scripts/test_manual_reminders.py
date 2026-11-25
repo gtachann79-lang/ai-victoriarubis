@@ -77,9 +77,46 @@ class Text(unittest.TestCase):
         r = next(mr.rows(T))
         self.assertEqual(mr.post_text(r), "Привет! Скоро эфир")
 
-    def test_header(self):
+    def test_plan_single(self):
         r = next(mr.rows(T))
-        self.assertEqual(mr.header(r), "Руками сейчас (10:00): Инстаграм — Сторис с анонсом.\nТекст и файл — ниже.")
+        self.assertEqual(mr.plan([r]), [
+            ("text", "Руками сейчас (10:00):\n- Инстаграм — Сторис с анонсом\nТекст и файлы — ниже."),
+            ("text", "Привет! Скоро эфир"),
+            ("file", "/x/a.png"),
+        ])
+
+
+G = """| 2026-11-25 | 12:05 | ВК | Сторис с рилсом | Текст для всех | /x/r.mp4 | ждёт |
+| 2026-11-25 | 12:05 | ТГ | Сторис с рилсом | Текст для всех | /x/r.mp4 | ждёт |
+| 2026-11-25 | 12:05 | МАКС | Сторис без текста |  | /x/r.mp4, /x/c.jpg | ждёт |
+| 2026-11-25 | 12:05 | Инстаграм | Пост | Другой текст |  | ждёт |
+| 2026-11-25 | 18:00 | ВК | Позже | x |  | ждёт |
+"""
+
+
+class Group(unittest.TestCase):
+    def test_same_time_one_notice_no_duplicates(self):
+        p = mr.plan([r for r in mr.rows(G) if r["when"] == at(25, "12:05")])
+        head = p[0][1]
+        for s in ("- ВК — Сторис с рилсом", "- ТГ — Сторис с рилсом", "- МАКС — Сторис без текста", "- Инстаграм — Пост"):
+            self.assertIn(s, head)
+        texts = [v for k, v in p[1:] if k == "text"]
+        self.assertEqual(texts, ["Для ВК, ТГ:\nТекст для всех", "Для Инстаграм:\nДругой текст"])
+        self.assertEqual([v for k, v in p if k == "file"], ["/x/r.mp4", "/x/c.jpg"])
+
+    def test_groups_by_time(self):
+        groups = mr.groups(list(mr.rows(G)))
+        self.assertEqual([len(g) for g in groups], [4, 1])
+
+    def test_run_sends_group_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "RUKAMI.md")
+            open(path, "w").write(G)
+            calls = []
+            with mock.patch.object(mr, "send_group", side_effect=lambda g: calls.append(len(g))):
+                mr.run(path, at(25, "12:06"))
+            self.assertEqual(calls, [4])
+            self.assertEqual(open(path).read().count("отправлено 25.11 12:06"), 4)
 
 
 class Status(unittest.TestCase):
@@ -96,7 +133,7 @@ class Run(unittest.TestCase):
             path = os.path.join(d, "RUKAMI.md")
             open(path, "w").write(T)
             sent = []
-            with mock.patch.object(mr, "send_row", side_effect=lambda r: sent.append(r["what"])):
+            with mock.patch.object(mr, "send_group", side_effect=lambda g: sent.extend(r["what"] for r in g)):
                 mr.run(path, at(26, "10:02"))
                 mr.run(path, at(26, "10:07"))  # second tick must not resend
             self.assertEqual(sent, ["Сторис с анонсом"])
@@ -106,7 +143,7 @@ class Run(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "RUKAMI.md")
             open(path, "w").write(T)
-            with mock.patch.object(mr, "send_row", side_effect=RuntimeError("no file /x/a.png")):
+            with mock.patch.object(mr, "send_group", side_effect=RuntimeError("no file /x/a.png")):
                 mr.run(path, at(26, "10:02"))
             self.assertIn("ошибка: no file /x/a.png", open(path).read())
 
@@ -114,7 +151,7 @@ class Run(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "RUKAMI.md")
             open(path, "w").write(T)
-            with mock.patch.object(mr, "send_row"):
+            with mock.patch.object(mr, "send_group"):
                 mr.run(path, at(26, "23:00"))
             self.assertIn("пропущено", open(path).read())
 
