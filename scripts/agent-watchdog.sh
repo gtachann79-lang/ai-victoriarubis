@@ -30,6 +30,18 @@ declare -A AGENTS=(
   [agent-montage]="/root/ai-montage"
 )
 
+# Human names for owner messages: the owner reads "Виолетта", not "agent-Eduard".
+declare -A AGENT_WHO=(
+  [agent]="Олег (тех-спец)"
+  [agent-marketing]="Оля (маркетолог)"
+  [agent-assistant]="Вера (ассистент)"
+  [agent-sales]="Рита (коммерческий директор)"
+  [agent-Eduard]="Виолетта"
+  [agent-strategist]="Вова (стратег)"
+  [agent-nastya]="Марина"
+  [agent-montage]="Витя (монтажёр)"
+)
+
 declare -A HERMES=(
   [hermes-gateway.service]="/root/.hermes/profiles/nastya"
   [hermes-gateway]="/root/.hermes"
@@ -234,9 +246,9 @@ check_limit() {
     reset_time=$(echo "$pane" | grep -oiE 'resets?[^0-9]{0,8}[0-9]{1,2}(:[0-9]{2})?\s*(am|pm)?' | tail -1 \
       | grep -oiE '[0-9]{1,2}(:[0-9]{2})?\s*(am|pm)?')
     if [ -n "$reset_time" ]; then
-      msg="${name} сейчас недоступен — кончился лимит Claude, освободится примерно в ${reset_time}."
+      msg="${AGENT_WHO[$name]:-$name} сейчас не отвечает — кончился лимит Claude, освободится примерно в ${reset_time}."
     else
-      msg="${name} сейчас недоступен — кончился лимит Claude. Точное время на экране не разобрал."
+      msg="${AGENT_WHO[$name]:-$name} сейчас не отвечает — кончился лимит Claude. Точное время на экране не разобрал."
     fi
     notify_owner "$dir" "$msg" && LIMIT_NOTIFIED[$name]=1
     log "usage-limit hit for $name (reset: ${reset_time:-unknown}), notified owner"
@@ -324,7 +336,7 @@ check_login() {
         fi
         log "login-expired phrase frozen on screen for $name over ${LOGIN_FROZEN[$name]} passes — token was revoked, not expired; notifying"
       fi
-      msg="У меня слетел вход в Claude (${name}) — я получаю ваши сообщения, но ответить не могу. Зайдите на сервер, наберите claude и войдите заново командой /login — как вход обновится, я поднимусь сам."
+      msg="У меня слетел вход в Claude (${AGENT_WHO[$name]:-$name}) — я получаю ваши сообщения, но ответить не могу. Зайдите на сервер, наберите claude и войдите заново командой /login — как вход обновится, я поднимусь сам."
       # Remember the credentials mtime AT alert time: a newer one later means Vika
       # logged in again. Flag stays empty if the alert failed to send, so she gets
       # told on the next pass rather than never.
