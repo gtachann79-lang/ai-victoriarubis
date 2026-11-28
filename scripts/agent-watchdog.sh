@@ -164,10 +164,13 @@ check_hermes() {
   fi
   state=$($sc is-active "$unit" 2>/dev/null)
 
-  if [ "$state" = "active" ]; then
-    HERMES_DOWN[$unit]=0
-    HERMES_NOTIFIED[$unit]=""
-    HERMES_RESTARTED[$unit]=""
+  # active = fine; deactivating = graceful stop in progress (can take ~30s);
+  # disabled = turned off on purpose (e.g. client trial ended). None is a crash.
+  if [ "$state" = "active" ] || [ "$state" = "deactivating" ] \
+     || [ "$($sc is-enabled "$unit" 2>/dev/null)" = "disabled" ]; then
+    HERMES_DOWN[$key]=0
+    HERMES_NOTIFIED[$key]=""
+    HERMES_RESTARTED[$key]=""
     return 0
   fi
 
