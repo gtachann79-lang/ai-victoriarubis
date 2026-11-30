@@ -5,12 +5,16 @@ A visit = a browser that loaded photo_hero.webp (bots that only fetch HTML don't
 one per IP per day. Excludes bots, link previews, local/own-server requests and
 desktop Linux (X11) browsers (our own Playwright checks).
 
+nginx keeps only 14 days of logs, so per-day counts are accumulated in HISTORY
+(a day never goes down; days rotated out of the logs stay). Total = sum of days.
+
 Usage: site_visits.py   -> "today N, total N" (server local date)
 """
-import datetime, glob, gzip, re, socket, subprocess, sys
+import datetime, glob, gzip, json, os, re, subprocess, sys
 
 LOGS = "/var/log/nginx/access.log*"
 BAD_UA = re.compile(r"bot|crawl|spider|curl|python|headless|preview|wget|compatible|externalhit|whatsapp|X11", re.I)
+HISTORY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "state", "site_visits_daily.json")
 LINE = re.compile(r'^(\S+) \S+ \S+ \[(\d{2}/\w{3}/\d{4}):[^\]]*\] "[^"]*photo_hero[^"]*" \d+ \S+ "[^"]*" "([^"]*)"')
 
 
@@ -44,10 +48,42 @@ def read_logs():
             yield from f
 
 
+def per_day(v):
+    """{(day 'dd/Mon/yyyy', ip)} -> {'yyyy-mm-dd': visitors}."""
+    out = {}
+    for day, _ in v:
+        k = datetime.datetime.strptime(day, "%d/%b/%Y").date().isoformat()
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+def merge(history, counts):
+    out = dict(history)
+    for day, n in counts.items():
+        out[day] = max(out.get(day, 0), n)
+    return out
+
+
+def load_history(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+
+def save_history(path, history):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(dict(sorted(history.items())), f, indent=1)
+    os.replace(tmp, path)
+
+
 def main():
-    v = visits(read_logs(), own_ips())
-    today = datetime.date.today().strftime("%d/%b/%Y")
-    print(f"today {sum(1 for d, _ in v if d == today)}, total {len(v)}")
+    hist = merge(load_history(HISTORY), per_day(visits(read_logs(), own_ips())))
+    save_history(HISTORY, hist)
+    today = datetime.date.today().isoformat()
+    print(f"today {hist.get(today, 0)}, total {sum(hist.values())}")
     return 0
 
 
