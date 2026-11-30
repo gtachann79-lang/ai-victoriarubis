@@ -72,6 +72,10 @@ MEM_WARN_PCT="${WATCHDOG_MEM_WARN_PCT:-10}"
 MEM_WARN_TICKS="${WATCHDOG_MEM_WARN_TICKS:-24}"
 MEM_LOW_TICKS=0
 MEM_NOTIFIED=""
+MEM_CLEANED=""
+# Re-arm only when free RAM rises this many points above the threshold
+# (otherwise 10%<->11% bouncing sent the owner 5 alerts in 17 minutes).
+MEM_REARM_GAP="${WATCHDOG_MEM_REARM_GAP:-5}"
 
 log() { echo "$(date '+%F %T') $*" >>"$LOG" 2>/dev/null || true; }
 
@@ -210,18 +214,35 @@ check_disk() {
   fi
 }
 
+# Low RAM is almost always a browser that piled up tabs: restart idle browsers
+# first (mem_refresh.sh skips if an agent is busy), alert only if that didn't help.
+mem_cleanup() {
+  DAY_MODE=1 LOW_RAM_MB=999999 /root/ai-victoriarubis/scripts/mem_refresh.sh \
+    >>/root/ai-victoriarubis/logs/mem_refresh.log 2>&1 &
+}
+
 check_memory() {
   local total avail free_pct msg
   read -r total avail < <(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t, a}' "$MEMINFO")
   [ -n "${total:-}" ] && [ "$total" -gt 0 ] || return 0
   free_pct=$(( avail * 100 / total ))
   if [ "$free_pct" -gt "$MEM_WARN_PCT" ]; then
-    MEM_LOW_TICKS=0; MEM_NOTIFIED=""; return 0
+    MEM_LOW_TICKS=0
+    if [ "$free_pct" -gt $(( MEM_WARN_PCT + MEM_REARM_GAP )) ]; then
+      MEM_NOTIFIED=""; MEM_CLEANED=""
+    fi
+    return 0
   fi
   MEM_LOW_TICKS=$(( MEM_LOW_TICKS + 1 ))
   [ "$MEM_LOW_TICKS" -ge "$MEM_WARN_TICKS" ] || return 0
   [ -n "$MEM_NOTIFIED" ] && return 0
-  msg="Внимание: на сервере кончается оперативная память — свободно ${free_pct}% ($(( avail / 1024 )) МБ из $(( total / 1024 )) МБ). Агенты могут перезапуститься и забыть текущие задачи. Пора увеличить память сервера."
+  if [ -z "$MEM_CLEANED" ]; then
+    mem_cleanup
+    MEM_CLEANED=1; MEM_LOW_TICKS=0
+    log "memory low: ${free_pct}% free (${avail}kB of ${total}kB) — cleanup started"
+    return 0
+  fi
+  msg="Внимание: на сервере кончается оперативная память — свободно ${free_pct}% ($(( avail / 1024 )) МБ из $(( total / 1024 )) МБ), и сам я освободить её не смог. Агенты могут перезапуститься и забыть текущие задачи. Напиши Олегу, он разберётся."
   notify_owner "/root/ai-victoriarubis" "$msg" && MEM_NOTIFIED=1
   log "memory low: ${free_pct}% free (${avail}kB of ${total}kB) — notified owner"
 }
