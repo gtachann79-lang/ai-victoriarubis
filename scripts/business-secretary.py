@@ -59,12 +59,15 @@ SYSTEM = """Ты секретарь, который отвечает клиен�
 
 
 OWNER_TZ = datetime.timezone(datetime.timedelta(hours=5))  # Perm, no DST
+MSK_TZ = datetime.timezone(datetime.timedelta(hours=3))
 WEEKDAYS = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"]
 
 
 def local_now_text(ts=None):
-    t = datetime.datetime.fromtimestamp(time.time() if ts is None else ts, OWNER_TZ)
-    return f"Сейчас у Татьяны: {WEEKDAYS[t.weekday()]}, {t:%d.%m.%Y, %H:%M} (время Перми)"
+    # 02.12.2026: Tatyana wants clients to see Moscow time only; the knowledge file uses Moscow hours.
+    ts = time.time() if ts is None else ts
+    t, m = datetime.datetime.fromtimestamp(ts, OWNER_TZ), datetime.datetime.fromtimestamp(ts, MSK_TZ)
+    return f"Сейчас: {WEEKDAYS[m.weekday()]}, {m:%d.%m.%Y, %H:%M} по Москве ({t:%H:%M} у Татьяны в Перми)"
 
 
 def claude_argv(model):
