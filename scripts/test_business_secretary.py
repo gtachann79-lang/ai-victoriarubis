@@ -155,11 +155,11 @@ s.handle(old)
 assert prompts == [] and s.api.sent() == []
 
 # 13. The model knows the owner's local day and time (weekend / off-hours rules live in the knowledge file).
-assert sec.local_now_text(1794560400) == "Сейчас у Татьяны: пятница, 13.11.2026, 14:00 (время Перми)", sec.local_now_text(1794560400)
-assert sec.local_now_text(1794733200).startswith("Сейчас у Татьяны: воскресенье, 15.11.2026")
+assert sec.local_now_text(1794560400) == "Сейчас: пятница, 13.11.2026, 12:00 по Москве (14:00 у Татьяны в Перми)", sec.local_now_text(1794560400)
+assert sec.local_now_text(1794733200).startswith("Сейчас: воскресенье, 15.11.2026")
 s, prompts = make()
 s.handle(conn(OWNER)); s.handle(msg(CLIENT, mid=40))
-assert "Сейчас у Татьяны:" in prompts[0], "no local time in prompt"
+assert "по Москве" in prompts[0], "no local time in prompt"
 
 # 14. Markdown bold never reaches the client as literal asterisks (messages go without parse_mode).
 s, prompts = make(model_answer="**СТАРТ**: 7 500 ₽")
