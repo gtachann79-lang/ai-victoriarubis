@@ -4,7 +4,7 @@
 # If an agent's playwright-mcp children exceed MCP_LIMIT_MB, ask the agent to
 # save core/handoff.md, wait, then restart its systemd service.
 # Browsers (agent-browser, vk-browser) are restarted when over BROWSER_LIMIT_MB.
-# Oleg's own session (agent) is never touched.
+# Oleg (agent) is included last: his /clear does not restart MCP, so it leaked too.
 set -uo pipefail
 
 MCP_LIMIT_MB="${MCP_LIMIT_MB:-600}"
@@ -14,7 +14,7 @@ DRY_RUN="${DRY_RUN:-0}"
 # DAY_MODE=1 (daytime cron): browsers only, only when RAM is low and no agent is busy.
 DAY_MODE="${DAY_MODE:-0}"
 LOW_RAM_MB="${LOW_RAM_MB:-1500}"
-AGENTS="${AGENTS:-agent-marketing agent-nastya agent-assistant agent-sales agent-strategist agent-montage}"
+AGENTS="${AGENTS:-agent-marketing agent-nastya agent-assistant agent-sales agent-strategist agent-montage agent}"
 BROWSERS="${BROWSERS:-agent-browser vk-browser}"
 
 log() { echo "[$(date '+%F %T')] $*"; }
