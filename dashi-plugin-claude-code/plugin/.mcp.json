@@ -13,14 +13,11 @@
       }
     },
     "playwright": {
-      "command": "/root/.hermes/tools/node-26.7.0-linux-x64/bin/playwright-mcp",
+      "command": "/opt/playwright-mcp/node_modules/.bin/playwright-mcp",
       "args": [
         "--cdp-endpoint",
         "http://127.0.0.1:9222"
-      ],
-      "env": {
-        "PATH": "/root/.hermes/tools/node-26.7.0-linux-x64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-      }
+      ]
     },
     "vk-browser": {
       "command": "npx",
