@@ -57,5 +57,46 @@ class Render(unittest.TestCase):
         self.assertIn("без имени — «Привет» (ждёт 2 ч 10 мин)", out)
 
 
+class Retry(unittest.TestCase):
+    def setUp(self):
+        import chatplace_unanswered as c
+        self.c = c
+        self.orig = (c.main, c.time.sleep)
+        c.time.sleep = lambda s: None
+
+    def tearDown(self):
+        self.c.main, self.c.time.sleep = self.orig
+
+    def test_one_network_blip_is_retried(self):
+        calls = []
+
+        def flaky():
+            calls.append(1)
+            if len(calls) == 1:
+                raise TimeoutError("The read operation timed out")
+            return 0
+        self.c.main = flaky
+        self.assertEqual(self.c.main_with_retry(), 0)
+        self.assertEqual(len(calls), 2)
+
+    def test_persistent_failure_still_raises(self):
+        def down():
+            raise TimeoutError("down")
+        self.c.main = down
+        with self.assertRaises(TimeoutError):
+            self.c.main_with_retry()
+
+    def test_logic_error_not_retried(self):
+        calls = []
+
+        def bug():
+            calls.append(1)
+            raise KeyError("items")
+        self.c.main = bug
+        with self.assertRaises(KeyError):
+            self.c.main_with_retry()
+        self.assertEqual(len(calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
