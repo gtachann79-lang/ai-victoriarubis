@@ -108,12 +108,23 @@ def main():
 
 
 FAIL_FLAG = "/root/ai-victoriarubis/state/chatplace_unanswered.failed"
+NET_ERRORS = (TimeoutError, OSError)  # urllib.error.URLError is an OSError
+RETRY_WAIT = 60
+
+
+def main_with_retry():
+    """ChatPlace sometimes stalls once (03.12 08:00 read timeout); retry once before alarming."""
+    try:
+        return main()
+    except NET_ERRORS:
+        time.sleep(RETRY_WAIT)
+        return main()
 
 
 def run():
     """Wake the tech agent once per outage instead of failing silently in cron."""
     try:
-        rc = main()
+        rc = main_with_retry()
     except Exception as e:
         print(time.strftime("%F %T"), "ERROR", repr(e)[:300])
         if not os.path.exists(FAIL_FLAG):
