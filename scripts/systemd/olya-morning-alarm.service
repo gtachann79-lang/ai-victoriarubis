@@ -1,0 +1,6 @@
+[Unit]
+Description=Morning task for the marketer (09:00 Perm)
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /root/ai-victoriarubis/scripts/alarm_marketing.sh

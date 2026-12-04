@@ -1,0 +1,9 @@
+[Unit]
+Description=Every Friday 18:00 Perm time: weekly review by the marketer
+
+[Timer]
+OnCalendar=Fri *-*-* 18:00:00 Asia/Yekaterinburg
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -5,6 +5,28 @@
       "args": [
         "./src/server.ts"
       ]
+    },
+    "chatplace": {
+      "url": "https://mcp.chatplace.io/mcp",
+      "headers": {
+        "Authorization": "Bearer cpk_91b62d5da6455bcfb5655afcba40aaa8a45b5fb5"
+      }
+    },
+    "playwright": {
+      "command": "/opt/playwright-mcp/node_modules/.bin/playwright-mcp",
+      "args": [
+        "--cdp-endpoint",
+        "http://127.0.0.1:9222"
+      ]
+    },
+    "vk-browser": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--cdp-endpoint",
+        "http://127.0.0.1:9226"
+      ]
     }
   }
 }
